@@ -1,0 +1,29 @@
+name: APK yig'ish
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Godot va templates
+        run: |
+          U=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          wget -q $U/Godot_v4.8-stable_linux.x86_64.zip $U/Godot_v4.8-stable_export_templates.tpz
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip -d $HOME/godot
+          T=$HOME/.local/share/godot/export_templates/4.8.stable
+          mkdir -p $T && unzip -q -j Godot_v4.8-stable_export_templates.tpz -d $T
+          rm *.zip *.tpz
+      - name: APK
+        run: |
+          G=$HOME/godot/Godot_v4.8-stable_linux.x86_64
+          keytool -genkeypair -keystore $HOME/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug"
+          mkdir -p $HOME/.config/godot build
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > $HOME/.config/godot/editor_settings-4.8.tres
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/debug.keystore GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          $G --headless --import
+          $G --headless --export-debug Android build/apex.apk
+          test -s build/apex.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apex-apk, path: build/apex.apk }
